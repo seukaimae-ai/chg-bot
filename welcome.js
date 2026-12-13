@@ -112,24 +112,24 @@ async function renderPink(info) {
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = `700 12px "${FONT}"`; spaced(ctx, 'STUDENT ID CARD', 104, 36, 3);
     ctx.fillStyle = '#fff'; ctx.font = `900 26px "${FONT}"`; ctx.fillText('청라여자고등학교', 104, 68);
     // 사진
-    ctx.fillStyle = pk2; rr(ctx, 34, 122, 170, 226, 8); ctx.fill();
-    ctx.save(); rr(ctx, 38, 126, 162, 218, 5); ctx.clip();
-    if (info.avatar) { try { cover(ctx, await loadImage(info.avatar), 38, 126, 162, 218); } catch (e) { ctx.fillStyle = '#ffd0e0'; ctx.fillRect(38, 126, 162, 218); } }
-    else { ctx.fillStyle = '#ffd0e0'; ctx.fillRect(38, 126, 162, 218); }
+    ctx.fillStyle = pk2; rr(ctx, 34, 122, 188, 188, 10); ctx.fill();
+    ctx.save(); rr(ctx, 38, 126, 180, 180, 7); ctx.clip();
+    if (info.avatar) { try { cover(ctx, await loadImage(info.avatar), 38, 126, 180, 180); } catch (e) { ctx.fillStyle = '#ffd0e0'; ctx.fillRect(38, 126, 180, 180); } }
+    else { ctx.fillStyle = '#ffd0e0'; ctx.fillRect(38, 126, 180, 180); }
     ctx.restore();
     // 이름
-    ctx.fillStyle = ink; let fs = 52, nm = info.name; const maxW = 320;
+    ctx.fillStyle = ink; let fs = 52, nm = info.name; const maxW = 306;
     ctx.font = `900 ${fs}px "${FONT}"`;
     while (ctx.measureText(nm).width > maxW && fs > 30) { fs -= 2; ctx.font = `900 ${fs}px "${FONT}"`; }
     while (ctx.measureText(nm).width > maxW && nm.length > 2) { nm = nm.slice(0, -2) + '…'; }
-    ctx.fillText(nm, 236, 166);
+    ctx.fillText(nm, 250, 166);
     ctx.fillStyle = pk; ctx.font = `800 17px "${FONT}"`;
     let hd = '@' + info.handle; if (hd.length > 22) hd = hd.slice(0, 21) + '…';
-    ctx.fillText(hd, 238, 200);
+    ctx.fillText(hd, 252, 200);
     [['학번', info.no], ['학년', info.rank], ['입학일', info.joined]].forEach((r, i) => {
         const y = 246 + i * 33;
-        ctx.fillStyle = pk; ctx.font = `800 17px "${FONT}"`; ctx.fillText(r[0], 238, y);
-        ctx.fillStyle = ink; ctx.font = `500 17px "${FONT}"`; ctx.fillText(r[1], 322, y);
+        ctx.fillStyle = pk; ctx.font = `800 17px "${FONT}"`; ctx.fillText(r[0], 252, y);
+        ctx.fillStyle = ink; ctx.font = `500 17px "${FONT}"`; ctx.fillText(r[1], 336, y);
     });
     // 입학 승인 도장
     ctx.save(); ctx.translate(624, 164); ctx.rotate(12 * Math.PI / 180);
@@ -147,13 +147,14 @@ async function renderCard(info) { return (process.env.WELCOME_DESIGN === 'agent'
 const kstDate = ms => { const d = new Date(ms + 32400000); return d.getUTCFullYear() + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + String(d.getUTCDate()).padStart(2, '0'); };
 function gradeOf(member) {
     let g = null;
-    member.roles.cache.forEach(r => { const m = /([1-3])\s*학년/.exec(r.name); if (m && (!g || Number(m[1]) > g)) g = Number(m[1]); });
+    member.roles.cache.forEach(r => { const m = /([1-3])\s*(?:학년|학\s*년|grade)/i.exec(String(r.name).normalize('NFKC')); if (m && (!g || Number(m[1]) > g)) g = Number(m[1]); });
     return g;
 }
 
 async function buildInfo(member, order) {
     let avatar = null;
     try { const res = await fetch(member.displayAvatarURL({ extension: 'png', size: 512, forceStatic: true })); avatar = Buffer.from(await res.arrayBuffer()); } catch (e) { console.log('  ⚠️ 프로필 사진을 못 가져왔어요: ' + (e.message || e)); }
+    console.log('  역할 목록(' + member.user.username + '): ' + (member.roles.cache.map(r => r.name).join(', ') || '없음'));
     const g = gradeOf(member), joinedAt = member.joinedTimestamp || Date.now();
     const year = new Date(joinedAt + 32400000).getUTCFullYear();
     return {
@@ -168,7 +169,7 @@ async function buildInfo(member, order) {
 async function post(channel, member, info, siteUrl) {
     const png = await renderCard(info);
     const file = new AttachmentBuilder(png, { name: 'student-id.png' });
-    const msg = '🌸 <@' + member.id + '> 님, **청라여자고등학교**에 입학한 걸 환영해요!\n학생증이 발급됐어요 🪪' + (siteUrl ? '\n' + siteUrl : '');
+    const msg = '🌸 <@' + member.id + '> 님, **청라여자고등학교**에 입학한 걸 환영해요!\n학생증이 발급됐어요 🪪';
     await channel.send({ content: msg, files: [file], allowedMentions: { users: [member.id] } });
 }
 
