@@ -1,0 +1,20 @@
+{
+  "name": "cheongra-stats-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "청라여고 디스코드 채팅/음성 집계 봇",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js",
+    "snapshot": "node backfill.js --snapshot",
+    "sync": "node backfill.js --sync"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5",
+    "firebase-admin": "^12.7.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
