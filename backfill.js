@@ -170,12 +170,42 @@ async function sync(targets) {
     console.log('✅ 끝! 새로 더한 메시지 ' + added.toLocaleString() + '개 (새로 발견한 채널 ' + fresh + '곳, 건너뜀 ' + skipped + '곳)');
 }
 
+// 디스코드 역할·가입일 동기화 (학생 카드용). 디스코드 아이디(username)를 키로 저장해요.
+//  - 역할 "이름"과 가입일만 저장해요. (@everyone, 봇 전용 역할 제외)
+async function syncRoles(guild) {
+    const members = await guild.members.fetch();
+    const out = {};
+    members.forEach(m => {
+        if (m.user.bot) return;
+        const key = String(m.user.username || '').toLowerCase().replace(/[.#$\[\]\/]/g, ',');
+        if (!key) return;
+        const roles = m.roles.cache
+            .filter(r => r.id !== guild.id && !r.managed)
+            .sort((x, y) => y.position - x.position)
+            .map(r => ({ n: r.name.slice(0, 30), c: r.color ? '#' + r.color.toString(16).padStart(6, '0') : '' }))
+            .slice(0, 12);
+        out[key] = { roles: roles, joined: m.joinedTimestamp || 0 };
+    });
+    await db.ref('dcinfo').set(out);
+    console.log('🎭 디스코드 역할 동기화: ' + Object.keys(out).length + '명');
+}
+
 (async () => {
-    const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-    await client.login(TOKEN);
+    let client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+    let canRoles = true;
+    try {
+        await client.login(TOKEN);
+    } catch (e) {
+        if (!/disallowed intents/i.test(String(e.message))) throw e;
+        console.log('⚠️ 역할 동기화는 건너뜀: 디스코드 개발자 포털 > Bot > "Server Members Intent" 를 켜 주세요. (채팅 집계는 그대로 진행)');
+        canRoles = false;
+        client = new Client({ intents: [GatewayIntentBits.Guilds] });
+        await client.login(TOKEN);
+    }
     await new Promise(r => client.once(Events.ClientReady, r));
     const guild = client.guilds.cache.get(GUILD_ID);
     if (!guild) { console.error('[오류] 봇이 이 서버에 없어요. GUILD_ID 와 봇 초대를 확인해 주세요.'); process.exit(1); }
+    if (canRoles) { try { await syncRoles(guild); } catch (e) { console.log('⚠️ 역할 동기화 실패: ' + e.message); } }
     const targets = await listTargets(guild);
     console.log('훑어볼 채널/스레드: ' + targets.size + '곳 (' + (MODE === 'sync' ? '새 메시지만' : '처음부터 전부') + ')');
     if (MODE === 'snapshot') await snapshot(targets); else await sync(targets);
