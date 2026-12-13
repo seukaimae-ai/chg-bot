@@ -3,6 +3,7 @@
 //  - 학생이 마이페이지 알림창에서 "디스코드 DM으로도 받기"를 켜야 보내요. (notifSettings)
 //  - 학생의 디코 아이디(username)로 서버 멤버를 찾아서 DM 을 보내요. (서버 멤버 DM 허용 필요)
 //  - 같은 알림을 두 번 보내지 않도록 표시를 남겨요. (notifs/.../d, stats/meta/noticeCursor)
+//  - (3) 출석 알림: 마이페이지 알림창에서 "출석 알림 받기"를 켠 학생에게, 그날 아직 출석 전이면 저녁(기본 20시, 한국 시간)에 DM 한 번. (attendRemind)
 const { Client, GatewayIntentBits, Events } = require('discord.js');
 
 const pKey = e => String(e || '').toLowerCase().replace(/\./g, ',');
@@ -14,7 +15,8 @@ async function run({ db, guild, siteUrl, now, delay }) {
     const site = siteUrl ? '\n' + siteUrl : '';
     const settings = (await db.ref('notifSettings').once('value')).val() || {};
     const optIn = Object.keys(settings).filter(k => settings[k] && settings[k].dm === true && settings[k].u);
-    console.log('DM 받기를 켠 학생: ' + optIn.length + '명');
+    const attIn = Object.keys(settings).filter(k => settings[k] && settings[k].att === true && settings[k].u);
+    console.log('DM 받기를 켠 학생: ' + optIn.length + '명, 출석 알림을 켠 학생: ' + attIn.length + '명');
 
     // 공지 커서(처음 실행이면 지금까지의 공지는 보내지 않고 기준만 잡아요)
     const meta = (await db.ref('stats/meta').once('value')).val() || {};
@@ -29,7 +31,7 @@ async function run({ db, guild, siteUrl, now, delay }) {
     notices.sort((a, b) => a.t - b.t);
     const newest = notices.length ? notices[notices.length - 1].t : now;
 
-    if (!optIn.length) {
+    if (!optIn.length && !attIn.length) {
         if (typeof meta.noticeCursor !== 'number') await db.ref('stats/meta').update({ noticeCursor: Math.max(newest, now) });
         return { sent: 0, failed: 0 };
     }
@@ -63,6 +65,22 @@ async function run({ db, guild, siteUrl, now, delay }) {
     }
 
     // 2) 새 공지
+    // 3) 출석 알림 (한국 시간 저녁, 아직 출석 전인 학생에게 하루 한 번)
+    const kst = new Date(now + 32400000), hourNow = kst.getUTCHours(), dayIdx = Math.floor((now + 32400000) / 86400000);
+    const remindHour = parseInt(process.env.ATT_REMIND_HOUR || '20', 10);
+    if (attIn.length && hourNow >= remindHour) {
+        const attend = (await db.ref('attend').once('value')).val() || {};
+        const reminded = (await db.ref('attendRemind').once('value')).val() || {};
+        for (const k of attIn) {
+            if (reminded[k] === dayIdx) continue;
+            const mine = attend[k] || {};
+            if (Object.keys(mine).some(d => Number(mine[d]) === dayIdx)) { upd['attendRemind/' + k] = dayIdx; continue; } // 이미 출석함
+            const total = new Set(Object.keys(mine).map(d => Number(mine[d]))).size;
+            const r = await dm(k, '📅 **오늘 출석 아직 안 했어요!** 사이트에 로그인하면 바로 출석돼요 🌸 (지금까지 누적 ' + total + '일)' + site);
+            upd['attendRemind/' + k] = dayIdx; // 못 보냈어도 오늘은 다시 시도하지 않아요
+        }
+    }
+
     if (typeof meta.noticeCursor !== 'number') {
         upd['stats/meta/noticeCursor'] = Math.max(newest, now);
         console.log('공지 기준 시각을 처음 저장했어요. (지금까지의 공지는 보내지 않아요)');
