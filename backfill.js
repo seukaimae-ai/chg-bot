@@ -4,7 +4,7 @@
 //  - 메시지 "개수"만 세요. 내용은 저장하지 않아요.
 //  - snapshot 은 채널마다 "여기까지 셌다"는 표시(커서)를 남기고, sync 는 그 뒤부터 이어서 세요.
 //  - 처음 보는 채널(나중에 봇에게 권한을 준 채널 포함)은 sync 때 전체를 한 번 세어 자동으로 더해져요.
-const { Client, GatewayIntentBits, Events } = require('discord.js');
+const { Client, GatewayIntentBits, Events, ChannelType, PermissionFlagsBits } = require('discord.js');
 const { admin, db, TOKEN, GUILD_ID } = require('./common');
 
 const INC = admin.database.ServerValue.increment;
@@ -190,6 +190,33 @@ async function syncRoles(guild) {
     console.log('🎭 디스코드 역할 동기화: ' + Object.keys(out).length + '명');
 }
 
+// 서버의 공개 채널·역할 목록을 사이트에 보여주기 위해 저장 (일반 학생이 볼 수 없는 비공개 채널은 제외)
+async function syncServer(guild, withCounts) {
+    await guild.channels.fetch();
+    const ev = guild.roles.everyone;
+    const cats = {};
+    guild.channels.cache.forEach(ch => {
+        if (![ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.GuildStageVoice, ChannelType.GuildForum].includes(ch.type)) return;
+        const perm = ch.permissionsFor(ev);
+        if (!perm || !perm.has(PermissionFlagsBits.ViewChannel)) return;
+        const parent = ch.parent;
+        if (parent) { const pp = parent.permissionsFor(ev); if (!pp || !pp.has(PermissionFlagsBits.ViewChannel)) return; }
+        const ck = parent ? parent.id : '0';
+        if (!cats[ck]) cats[ck] = { c: parent ? parent.name.slice(0, 30) : '', pos: parent ? parent.rawPosition : -1, list: [] };
+        const voice = ch.type === ChannelType.GuildVoice || ch.type === ChannelType.GuildStageVoice;
+        cats[ck].list.push({ n: ch.name.slice(0, 40), v: voice ? 1 : 0, d: String(ch.topic || '').replace(/\s+/g, ' ').slice(0, 40), pos: ch.rawPosition });
+    });
+    const channels = Object.values(cats).sort((a, b) => a.pos - b.pos).map(c => ({
+        c: c.c, list: c.list.sort((a, b) => (a.v - b.v) || (a.pos - b.pos)).map(x => ({ n: x.n, v: x.v, d: x.d }))
+    }));
+    const roles = guild.roles.cache
+        .filter(r => r.id !== guild.id && !r.managed)
+        .sort((x, y) => y.position - x.position)
+        .map(r => { const o = { n: r.name.slice(0, 30), c: r.color ? '#' + r.color.toString(16).padStart(6, '0') : '' }; if (withCounts) o.k = r.members.size; return o; });
+    await db.ref('dcserver').set({ channels: channels, roles: Array.from(roles.values()), t: Date.now() });
+    console.log('📺 서버 채널/역할 저장: 채널 ' + channels.reduce((a, c) => a + c.list.length, 0) + '개, 역할 ' + roles.size + '개');
+}
+
 (async () => {
     let client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
     let canRoles = true;
@@ -206,6 +233,7 @@ async function syncRoles(guild) {
     const guild = client.guilds.cache.get(GUILD_ID);
     if (!guild) { console.error('[오류] 봇이 이 서버에 없어요. GUILD_ID 와 봇 초대를 확인해 주세요.'); process.exit(1); }
     if (canRoles) { try { await syncRoles(guild); } catch (e) { console.log('⚠️ 역할 동기화 실패: ' + e.message); } }
+    try { await syncServer(guild, canRoles); } catch (e) { console.log('⚠️ 서버 채널/역할 저장 실패: ' + e.message); }
     const targets = await listTargets(guild);
     console.log('훑어볼 채널/스레드: ' + targets.size + '곳 (' + (MODE === 'sync' ? '새 메시지만' : '처음부터 전부') + ')');
     if (MODE === 'snapshot') await snapshot(targets); else await sync(targets);
