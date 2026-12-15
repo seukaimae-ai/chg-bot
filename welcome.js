@@ -7,7 +7,7 @@
 //  - 같은 사람을 두 번 환영하지 않도록 표시를 남겨요. (welcomed/<디스코드ID>)
 //  - 처음 실행하면 "지금까지 들어온 사람"은 환영하지 않고, 그 이후에 들어온 사람부터 환영해요. (stats/meta/welcomeStart)
 //  - 환경변수: WELCOME_CHANNEL_ID(필수) · SITE_URL(선택) · WELCOME_WAIT_MIN(선택)
-//  - 이미지 크기: 기본 0.7배(약 490×308). 환경변수 WELCOME_SCALE 로 조절해요. (0.5 더 작게, 1 크게)
+//  - 이미지 크기: 기본 1.2배(약 840×528). 환경변수 WELCOME_SCALE 로 조절해요. (1 더 작게, 2 더 선명하게)
 //  - 디자인: 기본은 클래식 핑크 학생증. 발로란트 요원증으로 바꾸려면 환경변수 WELCOME_DESIGN=agent
 //  - 미리보기: npm run welcome -- --preview   (내 컴퓨터에 welcome-preview.png 를 만들어요. 디스코드엔 안 올려요)
 //  - 테스트 발송: npm run welcome -- --user 디코아이디   (그 사람을 지금 바로 환영 채널에 올려요)
@@ -20,11 +20,15 @@ const fs = require('fs');
 //       없으면 서버에 설치된 'Noto Sans CJK KR' 을 써요. (GitHub Actions 는 apt 로 설치)
 let FONT = process.env.WELCOME_FONT || 'Noto Sans CJK KR';
 try {
-    const fb = path.join(__dirname, 'assets', 'font-bold.otf'), fr = path.join(__dirname, 'assets', 'font-regular.otf');
-    if (fs.existsSync(fb) && fs.existsSync(fr)) { GlobalFonts.registerFromPath(fb, 'CHGSans'); GlobalFonts.registerFromPath(fr, 'CHGSans'); FONT = 'CHGSans'; }
+    const fb = path.join(__dirname, 'assets', 'font-bold.otf'), fr = path.join(__dirname, 'assets', 'font-regular.otf'), fm = path.join(__dirname, 'assets', 'font-medium.otf');
+    if (fs.existsSync(fb) && fs.existsSync(fr)) {
+        GlobalFonts.registerFromPath(fb, 'CHGSans'); GlobalFonts.registerFromPath(fr, 'CHGSans');
+        if (fs.existsSync(fm)) GlobalFonts.registerFromPath(fm, 'CHGSans'); // 있으면 500(중간) 굵기도 써요
+        FONT = 'CHGSans';
+    }
 } catch (e) { console.log('번들 글꼴을 못 불러왔어요: ' + (e.message || e)); }
 const LOGO = path.join(__dirname, 'assets', 'HRH.png');
-const W = 700, H = 440, S = parseFloat(process.env.WELCOME_SCALE || '0.7') || 0.7; // 이미지 크기 배율 (디스코드 채팅에 뜨는 크기). 더 작게: 0.5 / 더 크게: 1
+const W = 700, H = 440, S = parseFloat(process.env.WELCOME_SCALE || '1.2') || 1.2; // 이미지 해상도 배율 (기본 1.2배 = 약 840×528). 더 선명하게: 1.5~2 / 더 작게: 1
 
 function cleanName(s, fallback) {
     // 이모지/특수 그림문자는 글꼴에 없으면 네모로 나와서 빼요
@@ -117,8 +121,8 @@ async function renderPink(info) {
     // 로고 + 학교 이름
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(59, 46, 29, 0, Math.PI * 2); ctx.fill();
     try { const logo = await loadImage(LOGO); ctx.save(); ctx.beginPath(); ctx.arc(59, 46, 26, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(logo, 33, 20, 52, 52); ctx.restore(); } catch (e) { /* 로고가 없어도 계속 */ }
-    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = `700 12px "${FONT}"`; spaced(ctx, 'STUDENT ID CARD', 104, 36, 3);
-    ctx.fillStyle = '#fff'; ctx.font = `900 26px "${FONT}"`; ctx.fillText('청라여자고등학교', 104, 68);
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = `500 12px "${FONT}"`; spaced(ctx, 'STUDENT ID CARD', 104, 36, 3);
+    ctx.fillStyle = '#fff'; ctx.font = `500 26px "${FONT}"`; ctx.fillText('청라여자고등학교', 104, 68);
     // 사진
     ctx.fillStyle = pk2; rr(ctx, 34, 122, 188, 188, 10); ctx.fill();
     ctx.save(); rr(ctx, 38, 126, 180, 180, 7); ctx.clip();
@@ -127,22 +131,22 @@ async function renderPink(info) {
     ctx.restore();
     // 이름
     ctx.fillStyle = ink; let fs = 52, nm = info.name; const maxW = 306;
-    ctx.font = `900 ${fs}px "${FONT}"`;
-    while (ctx.measureText(nm).width > maxW && fs > 30) { fs -= 2; ctx.font = `900 ${fs}px "${FONT}"`; }
+    ctx.font = `700 ${fs}px "${FONT}"`;
+    while (ctx.measureText(nm).width > maxW && fs > 30) { fs -= 2; ctx.font = `700 ${fs}px "${FONT}"`; }
     while (ctx.measureText(nm).width > maxW && nm.length > 2) { nm = nm.slice(0, -2) + '…'; }
     ctx.fillText(nm, 250, 166);
-    ctx.fillStyle = pk; ctx.font = `800 17px "${FONT}"`;
+    ctx.fillStyle = pk; ctx.font = `500 17px "${FONT}"`;
     let hd = '@' + info.handle; if (hd.length > 22) hd = hd.slice(0, 21) + '…';
     ctx.fillText(hd, 252, 200);
     [['학번', info.no], ['학년', info.rank], ['입학일', info.joined]].forEach((r, i) => {
         const y = 246 + i * 33;
-        ctx.fillStyle = pk; ctx.font = `800 17px "${FONT}"`; ctx.fillText(r[0], 252, y);
+        ctx.fillStyle = pk; ctx.font = `500 17px "${FONT}"`; ctx.fillText(r[0], 252, y);
         ctx.fillStyle = ink; ctx.font = `500 17px "${FONT}"`; ctx.fillText(r[1], 336, y);
     });
     // 입학 승인 도장
     ctx.save(); ctx.translate(624, 164); ctx.rotate(12 * Math.PI / 180);
     ctx.strokeStyle = pk; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 40, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = pk; ctx.font = `900 14px "${FONT}"`; ctx.textAlign = 'center'; ctx.fillText('입학', 0, -3); ctx.fillText('승인', 0, 14); ctx.restore();
+    ctx.fillStyle = pk; ctx.font = `500 14px "${FONT}"`; ctx.textAlign = 'center'; ctx.fillText('입학', 0, -3); ctx.fillText('승인', 0, 14); ctx.restore();
     // 바코드
     ctx.fillStyle = ink;
     for (let x = 34; x < 666; x += 10) { ctx.fillRect(x, 390, 2, 30); ctx.fillRect(x + 5, 390, 1, 30); }
