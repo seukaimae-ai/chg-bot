@@ -174,10 +174,10 @@ async function buildInfo(member, order, old) {
     };
 }
 
-async function post(channel, member, info, siteUrl, old) {
+async function post(channel, member, info, siteUrl, old, rejoin) {
     const png = await renderCard(info);
     const file = new AttachmentBuilder(png, { name: 'student-id.png' });
-    const msg = old ? '🪪 <@' + member.id + '> 님의 **학생증**이 발급됐어요!' : '🌸 <@' + member.id + '> 님, **청라여자고등학교**에 입학한 걸 환영해요!\n학생증이 발급됐어요 🪪';
+    const msg = rejoin ? '🌸 <@' + member.id + '> 님, 다시 돌아온 걸 환영해요! 학생증을 새로 발급했어요 🪪' : old ? '🪪 <@' + member.id + '> 님의 **학생증**이 발급됐어요!' : '🌸 <@' + member.id + '> 님, **청라여자고등학교**에 입학한 걸 환영해요!\n학생증이 발급됐어요 🪪';
     await channel.send({ content: msg, files: [file], allowedMentions: { users: [member.id] } });
 }
 
@@ -203,18 +203,23 @@ async function run({ db, guild, siteUrl, now, channelId, waitMin, useCache }) {
     let count = 0, oldCount = 0;
     for (let i = 0; i < humans.length; i++) {
         const m = humans[i];
-        if (!m.joinedTimestamp || welcomed[m.id]) continue;
-        const old = m.joinedTimestamp < meta.welcomeStart;
+        if (!m.joinedTimestamp) continue;
+        // 이미 환영한 사람이라도, 그 뒤에 서버를 나갔다가 다시 들어왔으면(입장 시각이 환영한 시각보다 나중) 다시 발급해요.
+        const rec = welcomed[m.id];
+        if (rec && !(typeof rec.t === 'number' && m.joinedTimestamp > rec.t)) continue;
+        const rejoin = !!rec;
+        const old = !rejoin && m.joinedTimestamp < meta.welcomeStart;
         if (old && !backfill) continue;
         if (old && oldCount >= maxOld) { console.log('  … 기존 학생은 다음 확인 때 이어서 발급해요.'); break; }
         const g = gradeOf(m);
         if (!old && !g && now - m.joinedTimestamp < waitMin * 60000) { console.log('  ⏳ ' + m.user.username + ' : 학년 선택을 기다리는 중'); continue; }
         try {
-            const info = await buildInfo(m, i + 1, old);
-            await post(channel, m, info, siteUrl, old);
+            const info = await buildInfo(m, i + 1, old || rejoin);
+            if (rejoin && rec.n) info.no = rec.n; // 학번은 처음 받은 번호를 그대로 써요
+            await post(channel, m, info, siteUrl, old, rejoin);
             if (old) { oldCount++; await new Promise(r => setTimeout(r, 2500)); }
             await db.ref('welcomed/' + m.id).set({ t: now, n: info.no, r: info.rank });
-            count++; console.log('  🌸 환영: ' + m.user.username + ' (' + info.no + ', ' + info.rank + ')');
+            count++; console.log('  🌸 ' + (rejoin ? '재입장 환영: ' : '환영: ') + m.user.username + ' (' + info.no + ', ' + info.rank + ')');
         } catch (e) { console.log('  ⚠️ 환영 실패(' + m.user.username + '): ' + (e.message || e)); }
     }
     console.log('✅ 환영 ' + count + '명');
