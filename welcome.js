@@ -7,7 +7,7 @@
 //  - 같은 사람을 두 번 환영하지 않도록 표시를 남겨요. (welcomed/<디스코드ID>)
 //  - 처음 실행하면 "지금까지 들어온 사람"은 환영하지 않고, 그 이후에 들어온 사람부터 환영해요. (stats/meta/welcomeStart)
 //  - 환경변수: WELCOME_CHANNEL_ID(필수) · SITE_URL(선택) · WELCOME_WAIT_MIN(선택)
-//  - 이미지 크기: 기본 1.2배(약 840×528). 환경변수 WELCOME_SCALE 로 조절해요. (1 더 작게, 2 더 선명하게)
+//  - 이미지 크기: 기본 0.7배(약 490×308). 환경변수 WELCOME_SCALE 로 조절해요. (1~1.2 더 크고 선명하게)
 //  - 디자인: 기본은 클래식 핑크 학생증. 발로란트 요원증으로 바꾸려면 환경변수 WELCOME_DESIGN=agent
 //  - 미리보기: npm run welcome -- --preview   (내 컴퓨터에 welcome-preview.png 를 만들어요. 디스코드엔 안 올려요)
 //  - 테스트 발송: npm run welcome -- --user 디코아이디   (그 사람을 지금 바로 환영 채널에 올려요)
@@ -28,7 +28,7 @@ try {
     }
 } catch (e) { console.log('번들 글꼴을 못 불러왔어요: ' + (e.message || e)); }
 const LOGO = path.join(__dirname, 'assets', 'HRH.png');
-const W = 700, H = 440, S = parseFloat(process.env.WELCOME_SCALE || '1.2') || 1.2; // 이미지 해상도 배율 (기본 1.2배 = 약 840×528). 더 선명하게: 1.5~2 / 더 작게: 1
+const W = 700, H = 440, S = parseFloat(process.env.WELCOME_SCALE || '0.7') || 0.7; // 이미지 크기 배율 (기본 0.7배 = 약 490×308, 디스코드에서 작게 보여요). 더 크게/선명하게: 1~1.2
 
 function cleanName(s, fallback) {
     // 이모지/특수 그림문자는 글꼴에 없으면 네모로 나와서 빼요
