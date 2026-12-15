@@ -9,7 +9,8 @@
     "snapshot": "node backfill.js --snapshot",
     "sync": "node backfill.js --sync",
     "notify": "node notify.js",
-    "welcome": "node welcome.js"
+    "welcome": "node welcome.js",
+    "live": "node live.js"
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.65",
