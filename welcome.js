@@ -15,7 +15,14 @@ const path = require('path');
 const { Client, GatewayIntentBits, Events, AttachmentBuilder } = require('discord.js');
 const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 
-const FONT = process.env.WELCOME_FONT || 'Noto Sans CJK KR';
+const fs = require('fs');
+// 글꼴: 레포에 넣어 둔 assets/font-*.otf 의 한글 글꼴을 우선 써요. (Render 같은 서버에는 한글 글꼴이 없어서)
+//       없으면 서버에 설치된 'Noto Sans CJK KR' 을 써요. (GitHub Actions 는 apt 로 설치)
+let FONT = process.env.WELCOME_FONT || 'Noto Sans CJK KR';
+try {
+    const fb = path.join(__dirname, 'assets', 'font-bold.otf'), fr = path.join(__dirname, 'assets', 'font-regular.otf');
+    if (fs.existsSync(fb) && fs.existsSync(fr)) { GlobalFonts.registerFromPath(fb, 'CHGSans'); GlobalFonts.registerFromPath(fr, 'CHGSans'); FONT = 'CHGSans'; }
+} catch (e) { console.log('번들 글꼴을 못 불러왔어요: ' + (e.message || e)); }
 const LOGO = path.join(__dirname, 'assets', 'HRH.png');
 const W = 700, H = 440, S = parseFloat(process.env.WELCOME_SCALE || '0.7') || 0.7; // 이미지 크기 배율 (디스코드 채팅에 뜨는 크기). 더 작게: 0.5 / 더 크게: 1
 
@@ -174,7 +181,7 @@ async function post(channel, member, info, siteUrl) {
     await channel.send({ content: msg, files: [file], allowedMentions: { users: [member.id] } });
 }
 
-async function run({ db, guild, siteUrl, now, channelId, waitMin }) {
+async function run({ db, guild, siteUrl, now, channelId, waitMin, useCache }) {
     now = now || Date.now();
     waitMin = waitMin == null ? 90 : waitMin;
     const meta = (await db.ref('stats/meta').once('value')).val() || {};
@@ -187,7 +194,7 @@ async function run({ db, guild, siteUrl, now, channelId, waitMin }) {
     const channel = await guild.channels.fetch(channelId).catch(() => null);
     if (!channel || !channel.isTextBased()) { console.error('[오류] 환영 채널을 찾을 수 없어요. WELCOME_CHANNEL_ID 를 확인해 주세요.'); return { welcomed: 0 }; }
 
-    const members = await guild.members.fetch();
+    const members = useCache ? guild.members.cache : await guild.members.fetch();
     const humans = Array.from(members.values()).filter(m => !m.user.bot).sort((a, b) => (a.joinedTimestamp || 0) - (b.joinedTimestamp || 0));
     const welcomed = (await db.ref('welcomed').once('value')).val() || {};
     let count = 0;
