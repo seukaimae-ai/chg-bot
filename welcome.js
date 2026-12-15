@@ -159,7 +159,7 @@ function gradeOf(member) {
     return g;
 }
 
-async function buildInfo(member, order) {
+async function buildInfo(member, order, old) {
     let avatar = null;
     try { const res = await fetch(member.displayAvatarURL({ extension: 'png', size: 512, forceStatic: true })); avatar = Buffer.from(await res.arrayBuffer()); } catch (e) { console.log('  ⚠️ 프로필 사진을 못 가져왔어요: ' + (e.message || e)); }
     console.log('  역할 목록(' + member.user.username + '): ' + (member.roles.cache.map(r => r.name).join(', ') || '없음'));
@@ -169,15 +169,15 @@ async function buildInfo(member, order) {
         name: cleanName(member.displayName, cleanName(member.user.username, '신입생')),
         handle: cleanName(member.user.username, 'student').replace(/\s/g, ''),
         no: year + '-' + String(order).padStart(4, '0'),
-        rank: g ? g + '학년' : '신입생',
+        rank: g ? g + '학년' : (old ? '재학생' : '신입생'),
         joined: kstDate(joinedAt), avatar: avatar, grade: g
     };
 }
 
-async function post(channel, member, info, siteUrl) {
+async function post(channel, member, info, siteUrl, old) {
     const png = await renderCard(info);
     const file = new AttachmentBuilder(png, { name: 'student-id.png' });
-    const msg = '🌸 <@' + member.id + '> 님, **청라여자고등학교**에 입학한 걸 환영해요!\n학생증이 발급됐어요 🪪';
+    const msg = old ? '🪪 <@' + member.id + '> 님의 **학생증**이 발급됐어요!' : '🌸 <@' + member.id + '> 님, **청라여자고등학교**에 입학한 걸 환영해요!\n학생증이 발급됐어요 🪪';
     await channel.send({ content: msg, files: [file], allowedMentions: { users: [member.id] } });
 }
 
@@ -197,15 +197,22 @@ async function run({ db, guild, siteUrl, now, channelId, waitMin, useCache }) {
     const members = useCache ? guild.members.cache : await guild.members.fetch();
     const humans = Array.from(members.values()).filter(m => !m.user.bot).sort((a, b) => (a.joinedTimestamp || 0) - (b.joinedTimestamp || 0));
     const welcomed = (await db.ref('welcomed').once('value')).val() || {};
-    let count = 0;
+    // 기존 학생도 학생증을 받게 하려면 WELCOME_BACKFILL=1 (한 번에 너무 많이 올라가지 않게 WELCOME_MAX_PER_RUN 명씩, 기본 20명)
+    const backfill = process.env.WELCOME_BACKFILL === '1';
+    const maxOld = parseInt(process.env.WELCOME_MAX_PER_RUN || '20', 10);
+    let count = 0, oldCount = 0;
     for (let i = 0; i < humans.length; i++) {
         const m = humans[i];
-        if (!m.joinedTimestamp || m.joinedTimestamp < meta.welcomeStart || welcomed[m.id]) continue;
+        if (!m.joinedTimestamp || welcomed[m.id]) continue;
+        const old = m.joinedTimestamp < meta.welcomeStart;
+        if (old && !backfill) continue;
+        if (old && oldCount >= maxOld) { console.log('  … 기존 학생은 다음 확인 때 이어서 발급해요.'); break; }
         const g = gradeOf(m);
-        if (!g && now - m.joinedTimestamp < waitMin * 60000) { console.log('  ⏳ ' + m.user.username + ' : 학년 선택을 기다리는 중'); continue; }
+        if (!old && !g && now - m.joinedTimestamp < waitMin * 60000) { console.log('  ⏳ ' + m.user.username + ' : 학년 선택을 기다리는 중'); continue; }
         try {
-            const info = await buildInfo(m, i + 1);
-            await post(channel, m, info, siteUrl);
+            const info = await buildInfo(m, i + 1, old);
+            await post(channel, m, info, siteUrl, old);
+            if (old) { oldCount++; await new Promise(r => setTimeout(r, 2500)); }
             await db.ref('welcomed/' + m.id).set({ t: now, n: info.no, r: info.rank });
             count++; console.log('  🌸 환영: ' + m.user.username + ' (' + info.no + ', ' + info.rank + ')');
         } catch (e) { console.log('  ⚠️ 환영 실패(' + m.user.username + '): ' + (e.message || e)); }
